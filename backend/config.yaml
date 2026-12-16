@@ -1,0 +1,70 @@
+# Gateway configuration.
+#
+# models: each entry is one "deployment". `name` is what clients send as
+#   "model". Several entries may share a name: requests are load-balanced
+#   between them (use `weight` to bias it).
+#
+#   provider:  openai | anthropic | gemini | groq | openrouter | together |
+#              mistral | deepseek | ollama | openai_compatible | mock
+#   model:     the provider's own model id
+#   api_key:   env:VAR_NAME reads it from the environment / .env file
+#   api_base:  optional custom URL (required for openai_compatible)
+#   input_cost_per_1m / output_cost_per_1m: optional USD price override
+#
+# Models whose API key is missing stay listed; calls to them fail fast and
+# move on to their fallbacks.
+
+models:
+  - name: groq-chat
+    provider: groq
+    model: openai/gpt-oss-120b
+    api_key: env:GROQ_API_KEY
+
+  - name: groq-fast
+    provider: groq
+    model: llama-3.1-8b-instant
+    api_key: env:GROQ_API_KEY
+
+  - name: gpt-4o-mini
+    provider: openai
+    model: gpt-4o-mini
+    api_key: env:OPENAI_API_KEY
+
+  - name: claude-sonnet
+    provider: anthropic
+    model: claude-sonnet-5-5
+    api_key: env:ANTHROPIC_API_KEY
+
+  - name: gemini-flash
+    provider: gemini
+    model: gemini-2.5-flash
+    api_key: env:GEMINI_API_KEY
+
+  # Offline models for trying the gateway without any API key.
+  # The prices are made up so the dashboard has something to show.
+  - name: mock-chat
+    provider: mock
+    model: mock-small
+    latency_ms: 150
+    input_cost_per_1m: 1.0
+    output_cost_per_1m: 2.0
+
+  - name: flaky-chat          # always fails, to demonstrate fallbacks
+    provider: mock
+    model: mock-broken
+    fail_rate: 1.0
+    fail_status: 503
+
+# If every deployment of a model fails, try these models, in order.
+fallbacks:
+  groq-chat: [groq-fast, mock-chat]
+  gpt-4o-mini: [claude-sonnet, gemini-flash, groq-chat, mock-chat]
+  claude-sonnet: [gpt-4o-mini, gemini-flash, mock-chat]
+  gemini-flash: [groq-chat, mock-chat]
+  flaky-chat: [mock-chat]
+
+router:
+  num_retries: 1        # extra tries on the same deployment (429 / 5xx / timeouts)
+  timeout: 60           # seconds per provider call
+  retry_backoff: 0.5    # seconds before a retry, doubled each time
+  cooldown_seconds: 30  # how long a failing deployment is tried last

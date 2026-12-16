@@ -1,0 +1,45 @@
+[project]
+name = "gateway"
+version = "0.1.0"
+description = "Unified multi-provider LLM gateway with cost tracking and fallbacks"
+authors = [
+    { name = "Gowthami", email = "kattagowthami29@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.1",
+    "httpx>=0.29.0",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.5",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[project.scripts]
+gateway = "gateway.main:run"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's Depends()/Query() in parameter defaults is the intended usage.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

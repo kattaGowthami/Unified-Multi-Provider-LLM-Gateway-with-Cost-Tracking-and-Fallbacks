@@ -1,0 +1,17 @@
+# Run the gateway in a container:  docker compose up --build
+# Then open http://localhost:8000 and sign in with GATEWAY_MASTER_KEY.
+services:
+  gateway:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: backend/.env      # API keys and the master key
+        required: false
+    volumes:
+      - gateway-data:/data                                  # SQLite database (logs, keys, costs)
+      - ./backend/config.yaml:/app/backend/config.yaml:ro   # edit on the host, then "Reload config.yaml"
+    restart: unless-stopped
+
+volumes:
+  gateway-data:
