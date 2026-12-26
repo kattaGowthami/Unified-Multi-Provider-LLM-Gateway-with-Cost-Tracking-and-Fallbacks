@@ -43,7 +43,11 @@ finds out on real traffic:
 **First benchmark on real models** (Groq, 26 Dec 2026): on 92 short questions with known answers, `gpt-oss-20b` matched
 `gpt-oss-120b` on every one (95% interval: at least as good on 96% to 100%) at **30% lower cost**. The questions are
 generated and easy, so this is a first signal, not a result on live traffic. The rollout and rollback have so far been
-run only with simulated models. [Details](docs/08-savings-optimizer.md#first-benchmark).
+run only with simulated models.
+
+**On harder questions the task type decides everything:** a free 3B model on a laptop scored 92% on percentages but 0% on
+following changes to an order, where Gemini scored 100% on both (12 questions each). This is why traffic moves per task
+type. [Details](docs/08-savings-optimizer.md#first-benchmark).
 
 Try it with no API keys: `uv run python scripts/demo_savings.py` (simulated models). Method, formulas and limits:
 [guide 8](docs/08-savings-optimizer.md).

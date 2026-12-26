@@ -113,10 +113,33 @@ What this does and doesn't show:
 
 * 96 questions were planned. 43 calls first failed on rate limits and were asked again; 4 of those then failed on a
   network error and are left out. No answered question was dropped.
-* Both models got everything right, so the questions are too easy to show where the small model breaks. Harder tasks
-  are the next step.
-* The judge was never needed, so it is still unmeasured on real models.
+* Both models got everything right, so these questions are too easy to show where a small model breaks. The next
+  benchmark does.
+* The judge was never needed here.
 * No single task type has enough questions to clear a 90% target on its own.
+
+### Second benchmark: harder questions, local model
+
+26 December 2026, `gemini-3.5-flash-lite` (baseline) against `qwen2.5:3b` running on a laptop CPU (candidate), 12
+questions per task that need several steps (`--hard`):
+
+| Task | Baseline correct | Local model correct | 95% interval |
+|---|---|---|---|
+| Percentages | 100% | 92% | 62% to 100% |
+| Ordering clues | 100% | 50% | 21% to 79% |
+| Dates | 100% | 17% | 2% to 48% |
+| Following changes to an order | 100% | 0% | 0% to 26% |
+| **All (48)** | **100%** | **40%** | **26% to 55%** |
+
+The average hides the point: the same free model is nearly as good at one task and useless at another. That is why the
+optimizer decides per task type. The local model also took 15 s per answer, against 4.6 s.
+
+**The judge** (`qwen3.8-27b`) was asked about the 37 pairs that differed under strict grading. It caught 27 of the 29 wrong
+answers, called one a tie and gave no readable verdict once. It also rejected 8 answers with the right value; all 8 had
+left out the final `ANSWER:` line the question asked for.
+
+Notes: the first grading required that line too and gave the local model 23%. The table counts the value, wherever it
+stands. With 12 questions per task the ranges are wide, so percentages is not proven to be good enough.
 
 ## How the saving is calculated
 

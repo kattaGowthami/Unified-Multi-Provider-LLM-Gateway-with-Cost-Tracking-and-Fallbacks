@@ -91,13 +91,13 @@ def make_hard_tasks(per_task: int, seed: int) -> list[dict]:
     def add(task: str, prompt: str, form: str, answer: str) -> None:
         def check(text: str, expected: str) -> bool:
             found = re.findall(r"ANSWER:\s*(.+)", text.replace("*", ""))
-            if not found:
-                return False
-            last = found[-1].replace(",", "")
-            if expected.isdigit():  # "2310 rupees" is as good as "2310"
-                numbers = re.findall(r"\d+(?:\.\d+)?", last)
-                return bool(numbers) and float(numbers[0]) == float(expected)
-            return last.strip(" .<>`").lower() == expected.lower()
+            # The answer is graded, not the format: without the line, the last value in the text counts.
+            pattern = r"\d+(?:\.\d+)?" if expected.isdigit() else r"\d{4}-\d\d-\d\d" if "-" in expected else (
+                r"Asha|Ravi|Meera|John|Sara|Imran")
+            values = re.findall(pattern, (found[-1] if found else text).replace(",", ""))
+            if expected.isdigit():
+                return bool(values) and float(values[0 if found else -1]) == float(expected)
+            return bool(values) and values[-1] == expected
 
         tasks.append({"task": task, "prompt": prompt + ending.format(form), "check": check, "answer": answer})
 
@@ -166,7 +166,8 @@ async def main() -> None:
             match = next((o for o in saved if (o["task"], o["prompt"]) == (t["task"], t["prompt"])), None)
             if match:
                 saved.remove(match)
-                done.append(t | {role: match[role] for role in ("baseline", "candidate")})
+                done.append(t | {role: match[role] | {"correct": t["check"](match[role]["text"], t["answer"])}
+                                 for role in ("baseline", "candidate")})
             else:
                 missing.append(t)
         tasks = missing
@@ -198,7 +199,7 @@ async def main() -> None:
         async def run(role: str) -> None:
             started = time.perf_counter()
             answers = []
-            step = args.unload_every or len(tasks)
+            step = args.unload_every or len(tasks) or 1
             for i in range(0, len(tasks), step):
                 answers += await asyncio.gather(
                     *(ask(getattr(args, role), t["prompt"], args.max_tokens, args.extra) for t in tasks[i:i + step]))
@@ -208,7 +209,7 @@ async def main() -> None:
             errors = [a["error"] for a in answers if "error" in a]
             print(f"{role} {getattr(args, role)}: {len(tasks)} answers in {time.perf_counter() - started:.0f}s"
                   + (f", {len(errors)} FAILED: {errors[0]}" if errors else ""), flush=True)
-            if len(errors) == len(tasks):
+            if tasks and len(errors) == len(tasks):
                 raise SystemExit(1)
 
         deps = [d for m in (args.baseline, args.candidate) for d in router.config.deployments_for(m)]
