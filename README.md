@@ -24,11 +24,13 @@ about 5,000 readable lines, and adds a savings optimizer.
 overview and key terms, how a request flows, a guide to every file, setup, provider recipes and the API reference
 (also in [`docs/`](docs/README.md)).
 
-<!-- Screenshots: save PNGs/GIFs in docs/images/ and uncomment this block.
-| Dashboard | Playground with fallback | Logs |
-|---|---|---|
-| ![Dashboard](docs/images/dashboard.png) | ![Playground](docs/images/playground.png) | ![Logs](docs/images/logs.png) |
--->
+![Live demo: the path of each request when a model dies or a limit is reached](docs/images/live-demo.png)
+
+| Savings: moved only where quality is proven | Dashboard |
+|---|---|
+| ![Savings page](docs/images/savings.png) | ![Dashboard](docs/images/dashboard.png) |
+
+*Screenshots show simulated models.*
 
 ## Savings optimizer
 
