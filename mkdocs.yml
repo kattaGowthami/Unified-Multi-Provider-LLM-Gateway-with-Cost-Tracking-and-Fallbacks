@@ -20,6 +20,7 @@ nav:
   - 8. Savings optimizer: 08-savings-optimizer.md
   - 9. Free tiers and local models: 09-free-tiers.md
   - 10. Live demo: 10-live-demo.md
+  - 11. Technical guide: 11-technical-guide.md
 
 theme:
   name: material

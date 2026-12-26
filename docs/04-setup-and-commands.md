@@ -8,7 +8,7 @@ folder: `~/gateway/Unified-Multi-Provider-LLM-Gateway-with-Cost-Tracking-and-Fal
 | Tool | What it is | Why we need it |
 |---|---|---|
 | **uv** | Fast Python package and project manager | installs Python and the packages into the project's own environment, and runs commands in it |
-| **Node.js 18+ and npm** | JavaScript runtime and package manager | runs the dashboard's dev server and builds it |
+| **Node.js 20.19+ and npm** | JavaScript runtime and package manager | runs the dashboard's dev server and builds it |
 | **git** | Version control | saves the history of the code |
 | **Docker** *(optional)* | Runs apps in containers | only for [guide 7](07-deployment.md) |
 | **Provider API keys** *(optional)* | Keys from Groq, OpenAI, Anthropic, Google… | to call real models; the mock models work without any |

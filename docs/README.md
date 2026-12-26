@@ -14,6 +14,7 @@ Start here. Read the guides in order the first time; later, jump to the one you 
 | 8 | [Savings optimizer](08-savings-optimizer.md) | how the gateway moves traffic to a cheaper model only where quality is proven |
 | 9 | [Free tiers and local models](09-free-tiers.md) | how to run on free API keys and Ollama: limits, waiting, caching |
 | 10 | [Live demo](10-live-demo.md) | what happens when a model dies, a limit is reached or two teams ask the same thing |
+| 11 | [Technical guide](11-technical-guide.md) | the whole project end to end: a simple story, diagrams, and what every function does |
 
 New here? The [feature list](features.md) shows everything the gateway does on one page.
 

@@ -60,6 +60,9 @@ Try it with no API keys: `uv run python scripts/demo_savings.py` (simulated mode
 question, a repeat, a dead model, a model at its limit, a team at its limit, and everything down. It needs no API keys.
 [What happens in each](docs/10-live-demo.md).
 
+New to the project? The [technical guide](docs/11-technical-guide.md) explains it from a simple story to every function,
+with diagrams.
+
 ## Built for free tiers
 
 Set each model's limits and the gateway moves to the next one before a limit is hit, waits when a provider says so, and
@@ -128,7 +131,7 @@ Full list: [docs/features.md](docs/features.md)
 
 ## Quick start
 
-Needs [uv](https://docs.astral.sh/uv/) and Node.js 18+.
+Needs [uv](https://docs.astral.sh/uv/) and Node.js 20.19 or newer.
 
 ```bash
 # 1. Backend
