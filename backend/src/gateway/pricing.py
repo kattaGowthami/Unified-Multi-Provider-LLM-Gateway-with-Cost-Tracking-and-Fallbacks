@@ -15,6 +15,8 @@ DEFAULT_PRICES: dict[str, tuple[float, float]] = {
     "gpt-4.1": (2.00, 8.00),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4.1-nano": (0.10, 0.40),
+    "text-embedding-3-small": (0.02, 0),
+    "text-embedding-3-large": (0.13, 0),
     # Anthropic
     "claude-fable-5-2": (8.00, 40.00),
     "claude-opus-5-5": (4.00, 20.00),
@@ -24,6 +26,8 @@ DEFAULT_PRICES: dict[str, tuple[float, float]] = {
     "claude-sonnet-4-6": (3.00, 15.00),
     "claude-haiku-4-5": (1.00, 5.00),
     # Google
+    "gemini-embedding-001": (0.15, 0),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-2.5-pro": (1.25, 10.00),
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.0-flash": (0.10, 0.40),

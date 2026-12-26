@@ -85,7 +85,7 @@ Key: https://console.groq.com/keys → `GROQ_API_KEY=gsk_...`
 ```yaml
   - name: groq-chat
     provider: groq
-    model: openai/gpt-oss-120b          # or llama-3.3-70b-versatile, llama-3.1-8b-instant
+    model: openai/gpt-oss-120b          # or openai/gpt-oss-20b
     api_key: env:GROQ_API_KEY
 ```
 
@@ -121,7 +121,7 @@ Key: https://aistudio.google.com/apikey → `GEMINI_API_KEY=...`
 ```yaml
   - name: gemini-flash
     provider: gemini
-    model: gemini-2.5-flash             # or gemini-2.5-pro, gemini-2.0-flash
+    model: gemini-3.5-flash-lite
     api_key: env:GEMINI_API_KEY
 ```
 

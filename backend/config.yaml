@@ -9,6 +9,8 @@
 #   model:     the provider's own model id
 #   api_key:   env:VAR_NAME reads it from the environment / .env file
 #   api_base:  optional custom URL (required for openai_compatible)
+#   limits:    {rpm, rpd, tpm, concurrent}: requests per minute / day, tokens per minute, calls at once.
+#              At a limit the gateway moves to the next model without wasting a call.
 #   input_cost_per_1m / output_cost_per_1m: optional USD price override
 #
 # Models whose API key is missing stay listed; calls to them fail fast and
@@ -19,11 +21,13 @@ models:
     provider: groq
     model: openai/gpt-oss-120b
     api_key: env:GROQ_API_KEY
+    limits: {rpm: 10, rpd: 100, tpm: 8000}   # free tier, measured Dec 2026; check your own account
 
   - name: groq-fast
     provider: groq
-    model: llama-3.1-8b-instant
+    model: openai/gpt-oss-20b
     api_key: env:GROQ_API_KEY
+    limits: {rpm: 10, rpd: 100, tpm: 8000}
 
   - name: gpt-4o-mini
     provider: openai
@@ -37,7 +41,27 @@ models:
 
   - name: gemini-flash
     provider: gemini
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash-lite
+    api_key: env:GEMINI_API_KEY
+    limits: {rpm: 15}           # free tier, measured Dec 2026; the daily limit is at aistudio.google.com/rate-limit
+
+  # Runs on this computer (ollama pull qwen2.5:3b): slow, but free and without a quota.
+  - name: local
+    provider: ollama
+    model: qwen2.5:3b
+    timeout: 180
+    limits: {concurrent: 1}     # one at a time, so it can't use up the memory
+
+  # Embeddings (POST /v1/embeddings). Vectors of different models can't be mixed, so these have no fallbacks.
+  - name: local-embed         # ollama pull nomic-embed-text
+    type: embedding
+    provider: ollama
+    model: nomic-embed-text
+
+  - name: gemini-embed
+    type: embedding
+    provider: gemini
+    model: gemini-embedding-001
     api_key: env:GEMINI_API_KEY
 
   # Offline models for trying the gateway without any API key.
@@ -55,16 +79,82 @@ models:
     fail_rate: 1.0
     fail_status: 503
 
+  # Offline models for the Live demo page.
+  - {name: demo-smart, provider: mock, model: smart-model, latency_ms: 250, input_cost_per_1m: 2, output_cost_per_1m: 8,
+     reply: "Our refund window is 30 days. (answered by the smart model)"}
+  - {name: demo-fast, provider: mock, model: fast-model, latency_ms: 100, input_cost_per_1m: 0.3, output_cost_per_1m: 1,
+     reply: "Refunds: 30 days. (answered by the fast model)"}
+  - {name: demo-backup, provider: mock, model: backup-model, latency_ms: 150, input_cost_per_1m: 0.1,
+     output_cost_per_1m: 0.4, reply: "30 days. (answered by the backup model)"}
+  - {name: demo-limited, provider: mock, model: limited-model, latency_ms: 100, limits: {rpm: 3}, input_cost_per_1m: 0.3,
+     output_cost_per_1m: 1, reply: "You have 30 days. (answered by the limited model)"}
+
+  # Offline models for the savings demo (scripts/demo_savings.py). Prices and mistakes are simulated.
+  - name: mock-premium
+    provider: mock
+    model: mock-large
+    input_cost_per_1m: 2.0
+    output_cost_per_1m: 10.0
+
+  - name: mock-budget         # fine at most things, bad at maths
+    provider: mock
+    model: mock-tiny
+    input_cost_per_1m: 0.1
+    output_cost_per_1m: 0.5
+    wrong_rate: {calculate: 0.35, default: 0.01}
+
+  - name: mock-judge
+    provider: mock
+    model: mock-judge
+    judge: true
+    input_cost_per_1m: 0.1
+    output_cost_per_1m: 0.5
+
 # If every deployment of a model fails, try these models, in order.
+# Real models never fall back to a mock one: a fake answer is worse than an error.
 fallbacks:
-  groq-chat: [groq-fast, mock-chat]
-  gpt-4o-mini: [claude-sonnet, gemini-flash, groq-chat, mock-chat]
-  claude-sonnet: [gpt-4o-mini, gemini-flash, mock-chat]
-  gemini-flash: [groq-chat, mock-chat]
+  groq-chat: [gemini-flash, groq-fast, local]
+  groq-fast: [gemini-flash, local]
+  gemini-flash: [groq-chat, groq-fast, local]
+  gpt-4o-mini: [claude-sonnet, gemini-flash, groq-chat, local]
+  claude-sonnet: [gpt-4o-mini, gemini-flash, groq-chat, local]
   flaky-chat: [mock-chat]
+  demo-smart: [demo-fast, demo-backup]
+  demo-fast: [demo-smart, demo-backup]
+  demo-limited: [demo-fast, demo-backup]
 
 router:
   num_retries: 1        # extra tries on the same deployment (429 / 5xx / timeouts)
   timeout: 60           # seconds per provider call
   retry_backoff: 0.5    # seconds before a retry, doubled each time
   cooldown_seconds: 30  # how long a failing deployment is tried last
+  max_wait: 10          # if every model is at its limit, wait up to this many seconds for a place
+
+# The same request twice is answered from memory. Skip it per request with "x-gateway-cache: off".
+cache:
+  enabled: true
+  ttl_seconds: 3600
+  max_entries: 1000
+
+# Experiments: can a cheaper model replace an expensive one? (docs/08-savings-optimizer.md)
+# Requests for `baseline` are tested against `candidate` in the background. Traffic moves only for
+# the task types where the cheap model is proven good enough, and moves back if quality drops.
+experiments:
+  - name: demo-savings
+    baseline: mock-premium
+    candidate: mock-budget
+    judge: mock-judge          # use a model that is neither the baseline nor the candidate
+    sample_rate: 0.3           # share of requests answered by both models
+    min_pass_rate: 0.9         # the cheap answer must be at least as good this often
+    rollout: [0.05, 0.25, 1.0]
+    auto_rollout: true         # false: wait for an admin before each step up
+    store_text: true           # keep text for human review; leave false for private data
+    retention_days: 7
+
+  # The same on real free-tier models. Off by default: tests use up to half of your daily quota.
+  - name: groq-savings
+    enabled: false
+    baseline: groq-chat
+    candidate: groq-fast
+    judge: gemini-flash
+    sample_rate: 0.2

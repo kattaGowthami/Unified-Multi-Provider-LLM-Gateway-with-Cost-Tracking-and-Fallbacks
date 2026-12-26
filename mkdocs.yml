@@ -17,6 +17,9 @@ nav:
   - 5. Configuration and providers: 05-configuration-and-providers.md
   - 6. API reference: 06-api-reference.md
   - 7. Docker and deployment: 07-deployment.md
+  - 8. Savings optimizer: 08-savings-optimizer.md
+  - 9. Free tiers and local models: 09-free-tiers.md
+  - 10. Live demo: 10-live-demo.md
 
 theme:
   name: material

@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
 import { api, clearKey, getKey } from './api.js'
 import Dashboard from './pages/Dashboard.jsx'
+import Demo from './pages/Demo.jsx'
 import Keys from './pages/Keys.jsx'
 import Login from './pages/Login.jsx'
 import Logs from './pages/Logs.jsx'
 import Models from './pages/Models.jsx'
 import Playground from './pages/Playground.jsx'
+import Savings from './pages/Savings.jsx'
 
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', Component: Dashboard },
+  { id: 'demo', label: 'Live demo', Component: Demo },
+  { id: 'savings', label: 'Savings', Component: Savings },
   { id: 'playground', label: 'Playground', Component: Playground },
   { id: 'logs', label: 'Logs', Component: Logs },
   { id: 'keys', label: 'API keys', Component: Keys },

@@ -1,5 +1,6 @@
 """Builds the FastAPI app. Run it with `uv run gateway`."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -13,8 +14,11 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .api import admin_router, openai_router
+from .cache import Cache
 from .config import GatewayConfig, load_config
 from .database import Database
+from .limits import KeyLimits, Limits
+from .optimizer import Optimizer
 from .router import Router
 from .settings import Settings
 
@@ -25,7 +29,9 @@ ERROR_TYPES = {
     402: "budget_exceeded",
     403: "permission_error",
     404: "not_found_error",
+    400: "invalid_request_error",
     422: "invalid_request_error",
+    429: "rate_limit_error",
 }
 
 
@@ -37,20 +43,30 @@ class Gateway:
     config: GatewayConfig
     db: Database
     router: Router
+    optimizer: Optimizer
+    cache: Cache
+    key_limits: KeyLimits
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     config = load_config(settings.config_path)
     db = Database(settings.db_path)
-    gw = Gateway(settings=settings, config=config, db=db, router=Router(config))
+    router = Router(config, limits=Limits(db))
+    cache = Cache(config.cache)
+    gw = Gateway(settings=settings, config=config, db=db, router=router,
+                 optimizer=Optimizer(router, db, on_stop=cache.clear), cache=cache,
+                 key_limits=KeyLimits(db))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient() as client:
             gw.router.client = client
             log.info("Gateway ready: %d model(s): %s", len(config.model_names()), ", ".join(config.model_names()))
+            housekeeping = asyncio.create_task(gw.optimizer.housekeeping())
             yield
+            housekeeping.cancel()
+            await gw.optimizer.close()
         db.close()
 
     app = FastAPI(title="LLM Gateway", version=__version__, lifespan=lifespan)
@@ -71,7 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         err_type = ERROR_TYPES.get(exc.status_code, "api_error")
         return JSONResponse(
             {"error": {"message": exc.detail, "type": err_type, "code": exc.status_code}},
-            status_code=exc.status_code,
+            status_code=exc.status_code, headers=exc.headers,
         )
 
     app.include_router(openai_router)

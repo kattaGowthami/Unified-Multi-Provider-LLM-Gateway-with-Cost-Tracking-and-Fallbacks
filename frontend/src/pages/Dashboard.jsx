@@ -43,6 +43,7 @@ export default function Dashboard() {
           value={fmtInt(t.prompt_tokens + t.completion_tokens)}
           sub={`${fmtInt(t.prompt_tokens)} in · ${fmtInt(t.completion_tokens)} out`}
         />
+        <StatTile label="From cache" value={fmtInt(t.cached)} sub={`${fmtCost(t.cache_saved)} saved`} />
         <StatTile label="Avg latency" value={`${Math.round(t.avg_latency_ms)} ms`} sub="successful requests" />
       </section>
 

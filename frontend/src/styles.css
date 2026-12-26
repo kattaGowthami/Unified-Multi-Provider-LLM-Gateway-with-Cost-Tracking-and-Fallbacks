@@ -175,7 +175,7 @@ tr.revoked td { opacity: 0.5; }
 .status.warn { color: var(--warning-text); }
 
 /* ---- keys ---- */
-.key-form { display: grid; grid-template-columns: 1fr 220px auto; gap: 8px; }
+.key-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
 .chip { border-radius: 99px; padding: 3px 10px; font-size: 12.5px; }
 .chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
@@ -224,3 +224,35 @@ tr.revoked td { opacity: 0.5; }
   .key-form { grid-template-columns: 1fr; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* ---- savings ---- */
+.table-title { padding: 18px 18px 12px; }
+.table-title h2 { margin-bottom: 4px; }
+.reason { max-width: 300px; }
+.evidence { position: relative; height: 14px; min-width: 200px; margin-bottom: 2px; background: var(--surface-2); border-radius: 4px; }
+.evidence span { position: absolute; }
+.evidence-range { top: 4px; height: 6px; background: var(--series-1); opacity: 0.45; border-radius: 3px; }
+.evidence-dot { top: 2px; width: 10px; height: 10px; margin-left: -5px; background: var(--series-1); border-radius: 50%; }
+.evidence-target { top: -2px; width: 2px; height: 18px; background: var(--text-primary); }
+.review-text { background: var(--surface-2); border-radius: 8px; padding: 10px; max-height: 240px; overflow-y: auto; }
+.review-answers, .review-actions { margin-top: 12px; }
+.events { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.events li { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+
+/* ---- quota ---- */
+.quota { min-width: 150px; margin-bottom: 6px; }
+.quota .meter { margin-top: 2px; }
+
+/* ---- live demo ---- */
+.demo-intro, .demo-why { margin: 0; }
+.demo-title { margin: 0; }
+.demo-chain { margin: 6px 0; }
+.demo-result { margin-top: 14px; }
+.demo-result p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.demo-path { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+.demo-step {
+  position: relative; display: flex; flex-direction: column; padding: 8px 12px; min-width: 120px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+}
+.demo-step + .demo-step::before { content: '→'; position: absolute; left: -20px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); }
+.demo-learn { margin: 14px 0 0; font-weight: 600; }

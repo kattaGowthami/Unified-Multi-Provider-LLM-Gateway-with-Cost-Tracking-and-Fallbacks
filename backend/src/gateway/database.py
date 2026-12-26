@@ -65,6 +65,15 @@ class Database:
         self._lock = threading.Lock()
         with self._lock:
             self._conn.executescript(SCHEMA)
+            columns = {r["name"] for r in self._conn.execute("PRAGMA table_info(request_logs)")}
+            if "cached" not in columns:  # database made by an older version
+                self._conn.execute("ALTER TABLE request_logs ADD COLUMN cached INTEGER NOT NULL DEFAULT 0")
+                self._conn.execute("ALTER TABLE request_logs ADD COLUMN cache_saved REAL NOT NULL DEFAULT 0")
+            columns = {r["name"] for r in self._conn.execute("PRAGMA table_info(api_keys)")}
+            if "rpm" not in columns:
+                self._conn.execute("ALTER TABLE api_keys ADD COLUMN rpm INTEGER")
+                self._conn.execute("ALTER TABLE api_keys ADD COLUMN rpd INTEGER")
+                self._conn.execute("ALTER TABLE api_keys ADD COLUMN default_model TEXT")
             self._conn.commit()
 
     def _query(self, sql: str, params: tuple | dict = ()) -> list[dict[str, Any]]:
@@ -91,13 +100,17 @@ class Database:
         return row
 
     def create_key(
-        self, name: str, max_budget: float | None = None, models: list[str] | None = None
+        self, name: str, max_budget: float | None = None, models: list[str] | None = None,
+        rpm: int | None = None, rpd: int | None = None, default_model: str | None = None,
     ) -> tuple[str, dict]:
         raw = KEY_PREFIX + secrets.token_urlsafe(24)
         preview = raw[:10] + "..." + raw[-4:]
         key_id = self._execute(
-            "INSERT INTO api_keys (name, key_hash, key_preview, max_budget, models, created_at) VALUES (?,?,?,?,?,?)",
-            (name, hash_key(raw), preview, max_budget, json.dumps(models) if models else None, now_iso()),
+            """INSERT INTO api_keys (name, key_hash, key_preview, max_budget, models, rpm, rpd, default_model,
+                                     created_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (name, hash_key(raw), preview, max_budget, json.dumps(models) if models else None, rpm, rpd,
+             default_model, now_iso()),
         )
         return raw, self.get_key(key_id)
 
@@ -114,6 +127,14 @@ class Database:
 
     def revoke_key(self, key_id: int) -> bool:
         return self._execute("UPDATE api_keys SET revoked = 1 WHERE id = ?", (key_id,)) > 0
+
+    def set_key_limits(self, key_id: int, rpm: int | None, rpd: int | None) -> bool:
+        return self._execute("UPDATE api_keys SET rpm = ?, rpd = ? WHERE id = ?", (rpm, rpd, key_id)) > 0
+
+    def recent_request_times(self, key_id: int, since: str) -> list[str]:
+        rows = self._query("SELECT created_at FROM request_logs WHERE key_id = ? AND created_at > ? ORDER BY id",
+                           (key_id, since))
+        return [r["created_at"] for r in rows]
 
     def add_spend(self, key_id: int, cost: float) -> None:
         self._execute("UPDATE api_keys SET spend = spend + ? WHERE id = ?", (cost, key_id))
@@ -145,6 +166,7 @@ class Database:
         for r in rows:
             r["fallback_used"] = bool(r["fallback_used"])
             r["stream"] = bool(r["stream"])
+            r["cached"] = bool(r["cached"])
         return {"total": total, "items": rows}
 
     def stats(self, days: int = 7) -> dict[str, Any]:
@@ -156,9 +178,12 @@ class Database:
                       COALESCE(SUM(status = 'error'), 0) AS errors,
                       COALESCE(SUM(fallback_used), 0) AS fallbacks,
                       COALESCE(SUM(cost), 0) AS cost,
+                      COALESCE(SUM(cached), 0) AS cached,
+                      COALESCE(SUM(cache_saved), 0) AS cache_saved,
                       COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
                       COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
-                      COALESCE(AVG(CASE WHEN status = 'success' THEN latency_ms END), 0) AS avg_latency_ms
+                      COALESCE(AVG(CASE WHEN status = 'success' AND NOT cached THEN latency_ms END), 0)
+                          AS avg_latency_ms
                FROM request_logs WHERE created_at >= :since""",
             p,
         )[0]

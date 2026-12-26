@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 
 from ..config import Deployment
-from ..schemas import ChatRequest, ChatResult, StreamChunk, Usage
+from ..schemas import ChatRequest, ChatResult, EmbeddingRequest, EmbeddingResult, StreamChunk, Usage
 from .base import Provider, ProviderError, post_json, stream_sse
 
 DEFAULT_BASES = {
@@ -33,11 +33,11 @@ class OpenAICompatProvider(Provider):
         # Ollama and generic local servers usually need no key.
         self.requires_api_key = name not in ("ollama", "openai_compatible")
 
-    def _url(self, dep: Deployment) -> str:
+    def _url(self, dep: Deployment, path: str = "/chat/completions") -> str:
         base = dep.api_base or DEFAULT_BASES.get(self.name)
         if not base:
             raise ProviderError(f"{dep.label}: api_base is required", status_code=400, retryable=False)
-        return base.rstrip("/") + "/chat/completions"
+        return base.rstrip("/") + path
 
     def _headers(self, dep: Deployment) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -47,6 +47,9 @@ class OpenAICompatProvider(Provider):
 
     def _body(self, req: ChatRequest, dep: Deployment, stream: bool) -> dict[str, Any]:
         body = req.model_dump(exclude_none=True, exclude={"fallbacks", "stream"})
+        for message in body["messages"]:  # Gemini's private data; other providers reject it
+            for call in message.get("tool_calls") or []:
+                call.pop("extra_content", None)
         body["model"] = dep.model
         body["stream"] = stream
         if stream:
@@ -60,8 +63,10 @@ class OpenAICompatProvider(Provider):
             choice = data["choices"][0]
         except (KeyError, IndexError) as e:
             raise ProviderError(f"Unexpected response from {dep.label}: {data}", status_code=502) from e
+        message = choice.get("message") or {}
         return ChatResult(
-            content=choice.get("message", {}).get("content") or "",
+            content=message.get("content") or "",
+            tool_calls=message.get("tool_calls") or [],
             finish_reason=choice.get("finish_reason") or "stop",
             usage=_usage(data.get("usage")) or Usage(),
         )
@@ -77,8 +82,20 @@ class OpenAICompatProvider(Provider):
                 choice = choices[0]
                 yield StreamChunk(
                     text=(choice.get("delta") or {}).get("content") or "",
+                    tool_calls=(choice.get("delta") or {}).get("tool_calls") or [],
                     finish_reason=choice.get("finish_reason"),
                     usage=usage,
                 )
             elif usage:
                 yield StreamChunk(usage=usage)
+
+    async def embed(
+        self, client: httpx.AsyncClient, req: EmbeddingRequest, dep: Deployment, timeout: float
+    ) -> EmbeddingResult:
+        self.check_key(dep)
+        body: dict[str, Any] = {"model": dep.model, "input": req.texts}
+        if req.dimensions:
+            body["dimensions"] = req.dimensions
+        data = await post_json(client, self._url(dep, "/embeddings"), self._headers(dep), body, timeout)
+        items = sorted(data.get("data") or [], key=lambda d: d.get("index", 0))
+        return EmbeddingResult([d["embedding"] for d in items], _usage(data.get("usage")) or Usage())

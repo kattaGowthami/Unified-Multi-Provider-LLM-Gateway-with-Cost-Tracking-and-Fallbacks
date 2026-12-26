@@ -40,7 +40,10 @@ backend/
 ├── config.yaml           models, fallback chains, router settings
 ├── data/gateway.db       SQLite database (created on first start, git-ignored)
 ├── scripts/
-│   └── demo_traffic.py   sends sample requests so the dashboard has data
+│   ├── demo_traffic.py   sends sample requests so the dashboard has data
+│   ├── demo_savings.py   shows the savings optimizer with simulated models
+│   ├── benchmark.py      compares two real models on tasks with known answers
+│   └── quota_check.py    tests whether your free tiers can carry a stream of requests
 ├── src/gateway/          the Python package
 └── tests/                pytest tests
 ```
@@ -55,6 +58,8 @@ backend/
 | `config.py` | Reads `config.yaml` into `Deployment`, `RouterSettings` and `GatewayConfig` objects. `env:NAME` values are read from the environment. Warns about fallbacks that name unknown models. |
 | `schemas.py` | The data shapes: `ChatRequest` / `ChatMessage` (what clients send), `ChatResult` / `StreamChunk` / `Usage` (what adapters return), plus `message_text()` and `estimate_tokens()` helpers. |
 | `router.py` | The reliability logic: builds the fallback plan, orders deployments (weighted random, cooled-down last), retries with backoff, puts failing deployments in cooldown, and for streams waits for the first chunk before committing. Raises `UnknownModelError` or `AllDeploymentsFailedError`. |
+| `limits.py` | Counts calls and tokens per provider account, and tells the router when a model is at its limit. |
+| `cache.py` | The in-memory answer cache. |
 | `pricing.py` | The built-in price table (USD per 1M tokens), `get_price()` (config override → free providers → table) and `compute_cost()`. |
 | `database.py` | SQLite access: creates the two tables, creates/finds/revokes virtual keys (stored hashed), adds spend, writes request logs, and computes the dashboard statistics. |
 | `auth.py` | `get_caller()`: turns the request's key into a `Caller` (admin or virtual key), enforcing revocation and budgets. `require_admin()` protects admin routes. |
@@ -66,6 +71,17 @@ backend/
 | `openai_routes.py` | `POST /v1/chat/completions` and `GET /v1/models`. Checks model permissions, calls the router, fills in missing token counts, computes the cost, logs the request, charges the key, and builds the OpenAI-format response (or the SSE stream). |
 | `admin_routes.py` | `/api/health`, `/api/me`, `/api/stats`, `/api/logs`, `/api/models`, `/api/config/reload`, `/api/keys` (list, create, revoke). Everything except health needs the master key. |
 
+### `src/gateway/optimizer/`: moving traffic to cheaper models
+
+| File | What it does |
+|---|---|
+| `engine.py` | Chooses the model for each request, runs comparisons in the background, and promotes or rolls back. |
+| `quality.py` | Sorts requests into task types, runs exact checks, and builds and reads the judge prompts. |
+| `stats.py` | Confidence bounds and the promote / rollback / continue decision. |
+| `store.py` | Its SQLite tables: progress, comparisons, served requests and the decision log. |
+
+See [guide 8](08-savings-optimizer.md).
+
 ### `src/gateway/providers/`: one adapter per API
 
 | File | What it does |
@@ -74,7 +90,8 @@ backend/
 | `openai_compat.py` | OpenAI and every API that copies its format. `DEFAULT_BASES` maps provider names to URLs: openai, groq, openrouter, together, mistral, deepseek, ollama. `openai_compatible` uses your `api_base`. |
 | `anthropic.py` | Claude through the Messages API (`/v1/messages`), including streaming events. |
 | `gemini.py` | Google Gemini through `generateContent` / `streamGenerateContent`. |
-| `mock.py` | Offline fake provider with `fail_rate`, `fail_status`, `latency_ms` and `reply` options. |
+| `tools.py` | Helpers that translate tool calls between formats. |
+| `mock.py` | Offline fake provider with `fail_rate`, `fail_status`, `latency_ms`, `reply`, `wrong_rate` and `judge` options. |
 | `__init__.py` | The registry: maps the `provider:` value in `config.yaml` to an adapter object. |
 
 ### `tests/`
@@ -84,6 +101,10 @@ backend/
 | `conftest.py` | Builds a test app with a temporary config and database, a test master key, and a `chat()` helper. |
 | `test_api.py` | The HTTP API end to end: auth errors, success and cost, fallbacks, retries, missing provider keys, all-failed errors, per-request fallbacks, streaming, budgets, model allow-lists, revocation, the models endpoint. |
 | `test_core.py` | Pieces on their own: secrets from env, config validation, price lookup, router load balancing and cooldown, and each adapter's request/response translation against a fake HTTP server (`httpx.MockTransport`). |
+| `test_limits.py` | Rate limits, waiting, 429 handling, the cache, savings with a free model, and upgrading an old database. |
+| `test_fallbacks.py` | Every way a provider can break, and what the user should still get. |
+| `test_tools_embeddings_keys.py` | Tool calls and embeddings for each provider, and rate limits per key. |
+| `test_optimizer.py` | The savings optimizer: the statistics, scoring, promotion, rollback, live failures, opt-outs, streaming, privacy and human review. |
 
 ---
 
@@ -106,6 +127,8 @@ frontend/
         ├── Login.jsx     asks for the master key, checks it with /api/me, saves it in localStorage
         ├── Dashboard.jsx stat tiles and charts from /api/stats, time range switch, refresh every 10 s
         ├── Playground.jsx chat with any model, streaming toggle, cost/fallback badges per reply
+        ├── Demo.jsx      the Live demo page: six cases, run with real requests
+        ├── Savings.jsx   optimizer progress, evidence, decisions, and human review of the judge
         ├── Logs.jsx      paged request log with filters and expandable rows
         ├── Keys.jsx      create keys (budget, allowed models), show the new key once, revoke
         └── Models.jsx    deployments, prices, status, fallback chains, reload config.yaml

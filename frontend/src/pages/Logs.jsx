@@ -52,6 +52,7 @@ export default function Logs() {
                   <td>
                     {r.deployment || '-'}
                     {r.fallback_used && <span className="badge warn">fallback</span>}
+                    {r.cached && <span className="badge">cached</span>}
                     {r.stream && <span className="badge">stream</span>}
                   </td>
                   <td className="num">{fmtInt(r.prompt_tokens + r.completion_tokens)}</td>

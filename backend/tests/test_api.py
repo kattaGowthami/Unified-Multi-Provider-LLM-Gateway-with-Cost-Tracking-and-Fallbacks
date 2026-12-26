@@ -107,6 +107,21 @@ def test_virtual_key_budget_and_model_limits(client, admin):
     assert "key_hash" not in keys[0]
 
 
+def test_configured_fallbacks_respect_key_model_limits(client, admin):
+    def user_with(models):
+        created = client.post("/api/keys", headers=admin, json={"name": "limited", "models": models}).json()
+        return {"Authorization": f"Bearer {created['key']}"}
+
+    # config.yaml has broken -> good, but this key may not use "good"
+    limited = user_with(["broken"])
+    for stream in (False, True):
+        r = chat(client, limited, model="broken", stream=stream)
+        assert r.status_code == 502
+        assert {a["deployment"] for a in r.json()["error"]["attempts"]} == {"mock/broken-1"}
+
+    assert chat(client, user_with(["broken", "good"]), model="broken").json()["model"] == "good"
+
+
 def test_revoked_key(client, admin):
     created = client.post("/api/keys", headers=admin, json={"name": "temp"}).json()
     user = {"Authorization": f"Bearer {created['key']}"}
@@ -121,3 +136,24 @@ def test_models_endpoint(client, admin):
     assert by_name["no-key"]["has_api_key"] is False
     assert by_name["good"]["input_cost_per_1m"] == 1000
     assert data["fallbacks"]["broken"] == ["good"]
+
+
+def test_simulated_outage_and_trace(client, admin):
+    trace = {**admin, "x-gateway-trace": "on"}
+
+    def steps(r):
+        body = r.json()
+        return [(s["model"], s["outcome"]) for s in (body.get("gateway") or body["error"])["trace"]]
+
+    def outage(down):
+        return client.put("/api/models/good/outage", headers=admin, json={"down": down}).status_code
+
+    assert steps(chat(client, trace)) == [("good", "answered")]
+    assert "trace" not in chat(client, admin).json()["gateway"]
+    assert outage(True) == 200
+    r = chat(client, trace)
+    assert r.status_code == 502 and steps(r) == [("good", "failed")] * 2
+    assert steps(chat(client, trace))[0] == ("good", "resting")
+    outage(False)
+    assert steps(chat(client, trace)) == [("good", "answered")]  # back at once
+    assert client.put("/api/models/nope/outage", headers=admin, json={"down": True}).status_code == 404

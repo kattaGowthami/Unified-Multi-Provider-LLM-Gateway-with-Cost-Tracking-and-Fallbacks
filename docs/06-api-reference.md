@@ -96,6 +96,30 @@ console.log(reply.choices[0].message.content)
 
 ---
 
+### Tools, `auto` and extra headers
+
+`tools` and `tool_choice` work as in the OpenAI API. `"model": "auto"` uses the default model of the API key.
+
+| Request header | Effect |
+|---|---|
+| `x-gateway-cache: off` | don't use the cache |
+| `x-gateway-trace: on` | adds `gateway.trace`: every model that was considered, and what happened |
+| `x-gateway-task: refunds` | names the task type for the savings optimizer |
+| `x-gateway-optimize: off` | skips the savings optimizer |
+
+---
+
+## `POST /v1/embeddings`
+
+```json
+{"model": "local-embed", "input": ["first text", "second text"]}
+```
+
+`input` is a text or a list of texts; token lists are not supported (in LangChain, set
+`check_embedding_ctx_length=False`). Optional: `dimensions`, `encoding_format` (`float` or `base64`).
+
+---
+
 ## `GET /v1/models`
 
 ```json
@@ -142,8 +166,9 @@ Returns `{"total": 123, "items": [...]}`, newest first. Each item has every colu
 {
   "deployments": [{"name": "groq-chat", "provider": "groq", "model": "openai/gpt-oss-120b", "api_base": null,
                    "has_api_key": true, "input_cost_per_1m": 0.15, "output_cost_per_1m": 0.75,
-                   "weight": 1, "cooling_down": false}],
-  "fallbacks": {"groq-chat": ["groq-fast", "mock-chat"]},
+                   "weight": 1, "cooling_down": false,
+                   "quota": {"limits": {"rpm": 10}, "used": {"rpm": 3, ...}, "blocked_seconds": 0}}],
+  "fallbacks": {"groq-chat": ["gemini-flash", "groq-fast", "local"]},
   "router": {"num_retries": 1, "timeout": 60, "retry_backoff": 0.5, "cooldown_seconds": 30},
   "supported_providers": ["anthropic", "deepseek", "gemini", ...]
 }
@@ -154,6 +179,21 @@ Returns `{"total": 123, "items": [...]}`, newest first. Each item has every colu
 Re-reads `config.yaml`. Returns `{"status": "reloaded", "models": [...]}`, or **400** with the parse error (the old
 config stays active).
 
+### `GET /api/optimizer`
+
+Savings totals, every experiment with its task types and evidence, the latest decisions, and judge agreement.
+See [guide 8](08-savings-optimizer.md).
+
+### `POST /api/optimizer/{experiment}/{task}/{action}`
+
+`action`: `promote`, `rollback` or `restart`. **404** for an unknown experiment or task, **409** if the action doesn't fit
+the current state.
+
+### `GET /api/optimizer/review` and `POST /api/optimizer/review/{id}`
+
+The first returns one stored comparison, `{"pair": {id, task, prompt, a, b}}`, or `{"pair": null}`. The second takes
+`{"winner": "a" | "b" | "tie"}` and returns your verdict next to the judge's.
+
 ### `POST /api/keys`
 
 ```json
@@ -162,6 +202,16 @@ config stays active).
 
 `max_budget` (USD) and `models` are optional (`null` = no limit / all models). Returns **201** with the key record
 plus `"key": "sk-gw-..."`. **This is the only time the full key is returned.**
+
+Also optional: `rpm`, `rpd` (requests per minute and day) and `default_model` (what `auto` means).
+
+### `PUT /api/keys/{id}/limits`
+
+`{"rpm": 10, "rpd": null}` replaces both limits. `null` means no limit.
+
+### `PUT /api/models/{name}/outage`
+
+`{"down": true}` makes every call to a model fail, to test the fallbacks. `{"down": false}` ends it.
 
 ### `GET /api/keys`
 

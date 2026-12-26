@@ -9,15 +9,16 @@
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
 ![uv](https://img.shields.io/badge/uv-managed-DE5FE9)
 
-**One OpenAI-compatible API in front of every LLM provider, with automatic retries and fallbacks, the dollar cost of
-every request, per-team API keys with budgets, and a dashboard that shows where the money goes.**
+**An LLM gateway that moves traffic to cheaper models only where it can prove quality holds, and moves it back if
+quality drops.** Behind one OpenAI-compatible API you also get retries and fallbacks, the dollar cost of every request,
+per-team keys with budgets, and a dashboard.
 
 Apps call one URL in the OpenAI format. The gateway routes each request to **Groq, OpenAI, Anthropic (Claude),
 Google Gemini, OpenRouter, Together, Mistral, DeepSeek, Ollama** or any OpenAI-compatible server, translating the
 request and the reply. When a provider rate-limits or goes down, it **retries, cools the deployment down, and falls
 back** along a configured chain, so the app still gets an answer. Every request is logged with tokens, cost, latency
 and the deployment that served it. It rebuilds the core of the [LiteLLM](https://github.com/BerriAI/litellm) proxy in
-about 2,400 readable lines.
+about 5,000 readable lines, and adds a savings optimizer.
 
 📖 **[Documentation website](https://kattagowthami.github.io/Unified-Multi-Provider-LLM-Gateway-with-Cost-Tracking-and-Fallbacks/)**:
 overview and key terms, how a request flows, a guide to every file, setup, provider recipes and the API reference
@@ -28,6 +29,44 @@ overview and key terms, how a request flows, a guide to every file, setup, provi
 |---|---|---|
 | ![Dashboard](docs/images/dashboard.png) | ![Playground](docs/images/playground.png) | ![Logs](docs/images/logs.png) |
 -->
+
+## Savings optimizer
+
+Teams overpay for premium models because they can't tell which requests a cheap one handles just as well. The gateway
+finds out on real traffic:
+
+1. **Shadow test:** a sample of requests is also answered by the cheap model, in the background.
+2. **Score:** exact checks where possible, otherwise a judge model that sees both answers in both orders.
+3. **Roll out:** each task type moves 5% → 25% → 100% only when a confidence bound clears the target.
+4. **Roll back:** automatically, if quality drops or stays unproven.
+
+**First benchmark on real models** (Groq, 26 Dec 2026): on 92 short questions with known answers, `gpt-oss-20b` matched
+`gpt-oss-120b` on every one (95% interval: at least as good on 96% to 100%) at **30% lower cost**. The questions are
+generated and easy, so this is a first signal, not a result on live traffic. The rollout and rollback have so far been
+run only with simulated models. [Details](docs/08-savings-optimizer.md#first-benchmark).
+
+Try it with no API keys: `uv run python scripts/demo_savings.py` (simulated models). Method, formulas and limits:
+[guide 8](docs/08-savings-optimizer.md).
+
+## See it work
+
+**Live demo** in the dashboard runs six cases with one click and draws the path of every request: two teams asking the same
+question, a repeat, a dead model, a model at its limit, a team at its limit, and everything down. It needs no API keys.
+[What happens in each](docs/10-live-demo.md).
+
+## Built for free tiers
+
+Set each model's limits and the gateway moves to the next one before a limit is hit, waits when a provider says so, and
+answers repeats from a cache. Local Ollama models are the last backup. [Guide 9](docs/09-free-tiers.md).
+
+**Measured on free keys** (26 Dec 2026), the same 96 questions at 18 per minute:
+
+| | Answered | Failed |
+|---|---|---|
+| One Groq model on its own | 53 | 43 (rate limits) |
+| Groq → Gemini → smaller Groq model, with quota awareness | **96** | **0** |
+
+All 96 answers were correct. [Details](docs/09-free-tiers.md#test-your-setup).
 
 ## Architecture
 
@@ -55,7 +94,7 @@ flowchart LR
 |---|---|
 | **OpenAI format in, OpenAI format out** | every SDK and framework already speaks it; switching provider is a config change, not a code change |
 | **Model names are aliases** (`groq-chat`, `cheap`) mapped to deployments in `config.yaml` | apps never hard-code a provider; one name can load-balance over several keys or providers |
-| **Retryable vs. non-retryable errors** | 429/5xx/timeouts are retried with backoff; a 400 or a missing key moves straight to the fallback instead of wasting time |
+| **Retryable vs. non-retryable errors** | 5xx and timeouts are retried with backoff; a 429 waits as long as the provider asks; a 400 or a missing key moves straight to the fallback instead of wasting time |
 | **Cooldowns instead of health checks** | a deployment that just failed is tried last for 30 s, which needs no background job and no extra provider calls |
 | **Streams fall back until the first chunk** | after text has reached the client it can't be taken back, so the router commits only once a provider has started answering |
 | **Cost computed and stored per request** | spend by model, provider, key and day is a SQL `GROUP BY`, and budgets are enforced from the same numbers |
@@ -66,6 +105,7 @@ flowchart LR
 
 ## Features
 
+- **Savings optimizer**: shadow tests, evidence-based rollout, automatic rollback, net savings, blind human review
 - **11 provider adapters** behind one OpenAI-compatible endpoint, with streaming for all of them
 - **Fallback chains** per model and per request; **retries** with exponential backoff; **cooldowns**
 - **Weighted load balancing** across deployments that share a name
@@ -73,7 +113,10 @@ flowchart LR
 - **Virtual keys** with USD **budgets** and **model allow-lists**; instant revoke
 - **Dashboard**: spend and request charts, request logs, key management, model status, chat playground, light/dark
 - **Hot reload** of `config.yaml` without restarting
-- **23 offline tests**, ruff, CI, Docker, MkDocs documentation site
+- **Free-tier friendly**: per-model quotas, switching before a limit is hit, waiting, answer cache, local models
+- **Tool calling** across providers, and **embeddings** for RAG apps
+- **Rate limits per key** and a default model per team
+- **104 offline tests**, ruff, CI, Docker, MkDocs documentation site
 
 Full list: [docs/features.md](docs/features.md)
 
@@ -135,7 +178,7 @@ models:
     api_key: env:ANTHROPIC_API_KEY
 
 fallbacks:
-  groq-chat: [claude-sonnet, mock-chat]
+  groq-chat: [claude-sonnet]
 
 router:
   num_retries: 1
@@ -162,7 +205,7 @@ Every file explained: [codebase guide](docs/03-codebase-guide.md).
 
 ```bash
 cd backend
-uv run pytest              # 23 tests, ~1 s, no network or API keys
+uv run pytest              # 104 tests, ~12 s, no network or API keys
 uv run ruff check src scripts tests
 ```
 
@@ -174,14 +217,16 @@ each provider's request/response translation.
 | | This project | LiteLLM |
 |---|---|---|
 | OpenAI-compatible proxy, fallbacks, retries, cooldowns, load balancing | ✓ | ✓ (more routing strategies) |
+| Moves traffic to a cheaper model on statistical evidence, with rollback | ✓ | not compared |
 | Cost tracking, per-key budgets | ✓ | ✓ (also teams, users, orgs) |
 | Providers | 11 adapters | 100+ |
-| Endpoints | chat completions | chat, embeddings, images, audio, … |
-| Tool calls and images | text only | ✓ |
+| Endpoints | chat completions, embeddings | chat, embeddings, images, audio, … |
+| Tool calls | ✓ | ✓ |
+| Images | OpenAI-compatible providers only | ✓ |
 | Storage | SQLite | Postgres, Redis |
-| Size | ~2,400 lines | very large |
+| Size | ~5,000 lines | very large |
 
-Possible next steps: tool/function calling, embeddings, Redis rate limits, Postgres for multi-instance deployments.
+Possible next steps: Redis and Postgres for multi-instance deployments, Prometheus metrics.
 
 ## License
 

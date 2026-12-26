@@ -1,7 +1,7 @@
 """Request/response types. The gateway speaks the OpenAI chat format."""
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -59,6 +59,16 @@ class Usage:
         return self.prompt_tokens + self.completion_tokens
 
 
+def fill_usage(req: "ChatRequest", usage: Usage | None, text: str) -> Usage:
+    """Estimates token counts if the provider did not report them."""
+    usage = usage or Usage()
+    if not usage.prompt_tokens:
+        usage.prompt_tokens = estimate_tokens("\n".join(message_text(m.content) for m in req.messages))
+    if not usage.completion_tokens:
+        usage.completion_tokens = estimate_tokens(text)
+    return usage
+
+
 @dataclass
 class ChatResult:
     """What every provider adapter returns for a non-streaming call."""
@@ -66,6 +76,7 @@ class ChatResult:
     content: str
     finish_reason: str = "stop"
     usage: Usage = field(default_factory=Usage)
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)  # OpenAI format
 
 
 @dataclass
@@ -75,3 +86,26 @@ class StreamChunk:
     text: str = ""
     finish_reason: str | None = None
     usage: Usage | None = None
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)  # OpenAI streaming format, with "index"
+
+
+class EmbeddingRequest(BaseModel):
+    model: str
+    input: str | list[str]
+    dimensions: int | None = None
+    encoding_format: Literal["float", "base64"] = "float"
+    user: str | None = None
+
+    @property
+    def texts(self) -> list[str]:
+        return [self.input] if isinstance(self.input, str) else self.input
+
+    @property
+    def stream(self) -> bool:
+        return False
+
+
+@dataclass
+class EmbeddingResult:
+    vectors: list[list[float]]
+    usage: Usage = field(default_factory=Usage)

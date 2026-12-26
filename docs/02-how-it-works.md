@@ -43,6 +43,7 @@ The key is read from `Authorization: Bearer …` (or `x-api-key`).
 | unknown or revoked | **401** |
 
 Then the route checks the key's **allowed models**. A key limited to `["mock-chat"]` asking for `groq-chat` gets **403**.
+Fallbacks follow the same list: models the key may not use are skipped.
 
 !!! note "Budgets are checked before the request, charged after"
     The cost of a request is only known once the model has answered. So the budget check happens *before* a request
@@ -81,12 +82,14 @@ flowchart TD
 
 | Error | Retried on the same deployment? | Cooldown? |
 |---|---|---|
-| 429 rate limit | yes | yes |
+| 429 rate limit | only if the provider does not say how long to wait; otherwise the next model is tried at once | yes, for as long as the provider asks |
 | 500, 502, 503, 504… | yes | yes |
-| timeout (shown as 408) | yes | yes |
+| timeout (shown as 408) | only if no other model is left | yes |
 | connection refused / DNS (shown as 503) | yes | yes |
-| 400 bad request, 404 unknown model at the provider | no, move on | no |
-| missing API key (401) | no, move on | no |
+| 400 bad request | no, move on | no |
+| 404 unknown or retired model at the provider | no, move on | yes |
+| wrong API key (401, 403) | no, move on | yes |
+| unreadable or empty answer | no, move on | no, unless the reply wasn't JSON at all |
 
 `num_retries: 1` means **2 tries** per deployment. The wait doubles each time (`retry_backoff` 0.5 s → 1 s → 2 s).
 

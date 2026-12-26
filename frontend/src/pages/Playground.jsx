@@ -14,13 +14,16 @@ export default function Playground() {
 
   useEffect(() => {
     api('/v1/models').then((r) => {
-      const ids = r.data.map((m) => m.id)
+      const ids = r.data.filter((m) => m.type !== 'embedding').map((m) => m.id)
       setModels(ids)
       setModel((m) => m || ids[0] || '')
     })
   }, [])
 
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: 'smooth' }), [messages])
+  // Braces matter: newer Chrome returns a Promise here, and React would call it as a cleanup function.
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
 
   const send = async (e) => {
     e.preventDefault()
@@ -93,6 +96,8 @@ export default function Playground() {
                 <div className="msg-meta small muted">
                   {m.meta.deployment} · {m.meta.usage?.total_tokens} tokens · {fmtCost(m.meta.cost)}
                   {m.meta.fallback_used && <span className="badge warn">fallback from {model}</span>}
+                  {m.meta.cached && <span className="badge">cached</span>}
+                  {m.meta.skipped && <span className="badge">at limit: {m.meta.skipped.join(', ')}</span>}
                   {m.meta.attempts > 1 && <span className="badge">{m.meta.attempts} attempts</span>}
                 </div>
               )}

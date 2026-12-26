@@ -12,6 +12,9 @@ class Caller:
     key_id: int | None = None
     key_name: str | None = None
     allowed_models: list[str] | None = None
+    rpm: int | None = None
+    rpd: int | None = None
+    default_model: str | None = None  # what "auto" means for this key
 
     def can_use(self, model: str) -> bool:
         return self.allowed_models is None or model in self.allowed_models
@@ -39,7 +42,8 @@ def get_caller(request: Request) -> Caller:
         raise HTTPException(
             402, f"Budget exceeded for key '{key['name']}': spent ${key['spend']:.4f} of ${key['max_budget']:.4f}."
         )
-    return Caller(is_admin=False, key_id=key["id"], key_name=key["name"], allowed_models=key["models"])
+    return Caller(is_admin=False, key_id=key["id"], key_name=key["name"], allowed_models=key["models"],
+                  rpm=key["rpm"], rpd=key["rpd"], default_model=key["default_model"])
 
 
 def require_admin(caller: Caller = Depends(get_caller)) -> Caller:
